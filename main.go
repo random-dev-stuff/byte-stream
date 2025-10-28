@@ -7,34 +7,52 @@ import (
 	"strings"
 )
 
+func getLinesChannel(f io.ReadCloser) <-chan string {
+
+	strCh := make(chan string)
+
+	go func() {
+		defer close(strCh)
+
+		byteArr := make([]byte, 8)
+
+		currLine := ""
+
+		for {
+			n1, err := f.Read(byteArr)
+			if err != nil && err != io.EOF {
+				return
+			}
+
+			part := string(byteArr[:n1])
+			currLine = currLine + part
+			parts := strings.Split(currLine, "\n")
+
+			for _, p := range parts[:len(parts)-1] {
+				strCh <- p
+			}
+
+			currLine = parts[len(parts)-1]
+
+			if err == io.EOF {
+				if currLine != "" {
+					strCh <- currLine // send leftover
+				}
+				return
+			}
+		}
+	}()
+
+	return strCh
+}
+
 func main() {
-
-	file, error := os.Open("text.txt")
-	if error != nil {
-		fmt.Print("Failed to open the file")
-		return
-	}
-
+	file, _ := os.Open("text.txt")
 	defer file.Close()
 
-	byteArr := make([]byte, 8)
+	lines := getLinesChannel(file)
 
-	currLine := ""
-
-	for {
-		n1, err := file.Read(byteArr)
-		if err == io.EOF {
-			break
-		}
-		part := string(byteArr[:n1])
-
-		currLine = currLine + part
-
-		parts := strings.Split(currLine, "\n")
-
-		for _, p := range parts[:len(parts)-1] {
-			fmt.Printf("read: %s\n", p)
-		}
-		currLine = parts[len(parts)-1]
+	for line := range lines {
+		fmt.Print(line)
 	}
 }
